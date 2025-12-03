@@ -1,0 +1,23 @@
+# Terraform files
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.tfstate.lock.info
+crash.log
+override.tf
+override.tf.json
+terraform.tfvars
+terraform.tfvars.json
+*.tfvars
+.terraform.lock.hcl
+
+
+# Ansible files
+*.retry
+*.log
+
+# General files
+*.swp
+*.bak
+*.tmp
+*.old

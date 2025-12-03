@@ -1,0 +1,122 @@
+---
+- name: Hardening Host Machines
+  hosts: all
+  remote_user: ubuntu
+  become: true
+  become_method: sudo
+  become_user: root
+  connection: ssh
+
+  vars_files:
+    - secrets.yaml
+
+  tasks:
+    - name: Create sysadmin user
+      user:
+        name: sysadmin
+        comment: System Administrator
+        shell: /bin/bash
+        state: present
+        create_home: yes
+        password: "{{ sysadmin_password | password_hash('sha512') }}"
+        groups: sudo
+        append: yes
+
+    - name: Ensure UFW is installed
+      apt:
+        name: ufw
+        state: present
+        update_cache: yes
+
+    - name: Set default UFW policies
+      ufw:
+        state: reset
+    - ufw:
+        direction: incoming
+        policy: deny
+    - ufw:
+        direction: outgoing
+        policy: allow
+
+    - name: Allow SSH through UFW
+      ufw:
+        rule: allow
+        name: OpenSSH
+
+    - name: Enable and restart UFW
+      service:
+        name: ufw
+        state: restarted
+        enabled: yes
+      notify: Reload UFW 
+
+    - name: Disable root SSH login
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^PermitRootLogin'
+        line: 'PermitRootLogin no'
+        state: present
+      notify: Restart SSH
+    
+    - name: Disable password authentication for SSH
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^PasswordAuthentication'
+        line: 'PasswordAuthentication no'
+        state: present
+      notify: Restart SSH
+
+    - name: Install Fail2Ban
+      apt:
+        name: fail2ban
+        state: present
+        update_cache: yes
+
+    - name: Ensure Fail2Ban is running and enabled
+      service:
+        name: fail2ban
+        state: started
+        enabled: yes
+    
+    - name: Copy default Fail2Ban configuration
+      copy:
+        src: /etc/fail2ban/jail.conf
+        dest: /etc/fail2ban/jail.local
+        remote_src: yes
+      notify: Restart Fail2Ban
+
+    - name: Configure Fail2Ban bantime for SSH
+      lineinfile:
+        path: /etc/fail2ban/jail.local
+        regexp: '^bantime'
+        line: 'bantime = 3600'
+        state: present
+
+    - name: Configure Fail2Ban maxretry for SSH
+      lineinfile:
+        path: /etc/fail2ban/jail.local
+        regexp: '^maxretry'
+        line: 'maxretry = 5'
+        state: present
+
+    - name: Configure Fail2Ban findtime for SSH
+      lineinfile:
+        path: /etc/fail2ban/jail.local
+        regexp: '^findtime'
+        line: 'findtime = 600'
+        state: present
+      notify: Restart Fail2Ban
+
+  handlers:
+    - name: Restart SSH
+      service:
+        name: ssh
+        state: restarted
+    
+    - name: Reload UFW
+      command: ufw reload
+
+    - name: Restart Fail2Ban
+      service:
+        name: fail2ban
+        state: restarted
